@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>テロップメーカー</title>
+<style>
+:root{--bg:#14161a;--panel:#1d2026;--panel2:#242830;--line:#333a45;--txt:#e8ecf2;--sub:#9aa5b5;--acc:#4f8cff;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;font-size:13px}
+header{padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:600}
+header .note{color:var(--sub);font-size:11px}
+main{display:flex;gap:12px;padding:12px;align-items:flex-start}
+#stageCol{flex:1;min-width:0}
+#stageWrap{background:#000;border-radius:8px;padding:10px;border:1px solid var(--line)}
+#stageBox{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:4px;background:#3a3f45}
+#stageBox.transparent{background:
+ repeating-conic-gradient(#c8c8c8 0% 25%, #efefef 0% 50%) 0 0/24px 24px;}
+#stage{position:absolute;inset:0}
+#stage svg.lysvg{position:absolute;overflow:visible;display:block}
+#stage .ly.hit{outline:1px dashed rgba(80,160,255,.9);outline-offset:2px;cursor:move}
+#stage .ly.drag-off{cursor:default}
+.ly{position:absolute;transform-origin:left top}
+.ly.sel{outline:1px dashed rgba(80,160,255,.9);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+.panel h2{font-size:12px;margin:0 0 8px;color:var(--acc);font-weight:600;letter-spacing:.05em}
+#side{width:360px;flex-shrink:0;max-height:calc(100vh - 70px);overflow-y:auto}
+.presetGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+button{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:6px 8px;font-size:12px;cursor:pointer}
+button:hover{border-color:var(--acc);color:#fff}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.mini{padding:2px 6px;font-size:11px}
+.layerRow{display:flex;align-items:center;gap:6px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;margin-bottom:4px;background:var(--panel2)}
+.layerRow.sel{border-color:var(--acc)}
+.layerRow .nm{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;cursor:pointer}
+.fieldRow{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.fieldRow label{width:86px;color:var(--sub);flex-shrink:0;font-size:11px}
+.fieldRow input[type=text],.fieldRow input[type=number],.fieldRow select{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:4px;padding:4px 6px;min-width:0}
+.fieldRow input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--line);background:none;border-radius:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hint{color:var(--sub);font-size:11px;margin-top:6px;line-height:1.6}
+/* ===== アニメーション ===== */
+@keyframes aFade{from{opacity:0}to{opacity:1}}
+@keyframes aSlideL{from{opacity:0;transform:translateX(-70px)}to{opacity:1;transform:none}}
+@keyframes aSlideR{from{opacity:0;transform:translateX(70px)}to{opacity:1;transform:none}}
+@keyframes aSlideUp{from{opacity:0;transform:translateY(50px)}to{opacity:1;transform:none}}
+@keyframes aSlideDown{from{opacity:0;transform:translateY(-50px)}to{opacity:1;transform:none}}
+@keyframes aZoom{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+@keyframes aWipe{from{clip-path:inset(-10% 100% -10% 0)}to{clip-path:inset(-10% -10% -10% -10%)}}
+@keyframes aType{from{clip-path:inset(-10% 100% -10% -10%)}to{clip-path:inset(-10% -10% -10% -10%)}}
+.an-fade{animation:aFade .7s ease both}
+.an-slideL{animation:aSlideL .6s cubic-bezier(.2,.8,.3,1) both}
+.an-slideR{animation:aSlideR .6s cubic-bezier(.2,.8,.3,1) both}
+.an-slideUp{animation:aSlideUp .6s cubic-bezier(.2,.8,.3,1) both}
+.an-slideDown{animation:aSlideDown .6s cubic-bezier(.2,.8,.3,1) both}
+.an-zoom{animation:aZoom .5s cubic-bezier(.2,.8,.3,1) both}
+.an-wipe{animation:aWipe .8s ease both}
+.an-type{animation:aType 1.2s steps(24,end) both}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 テロップメーカー</h1>
+  <span class="note">プリセット追加 → ドラッグで配置 → SVG / 透過PNGで書き出し</span>
+  <label style="margin-left:auto;display:flex;gap:6px;align-items:center;font-size:12px">
+    <input type="checkbox" id="dragToggle" checked> ドラッグ移動
+    <input type="checkbox" id="bgToggle"> 背景透過(確認)
+  </label>
+</header>
+<main>
+  <div id="stageCol">
+    <div id="stageWrap">
+      <div id="stageBox"><div id="stage"></div></div>
+    </div>
+    <div class="panel" style="margin-top:10px">
+      <h2>位置調整（選択中のテロップ）</h2>
+      <div class="grid2">
+        <div class="fieldRow"><label>横位置</label><button class="mini" data-align="left">左</button><button class="mini" data-align="cx">中央</button><button class="mini" data-align="right">右</button></div>
+        <div class="fieldRow"><label>縦位置</label><button class="mini" data-align="top">上</button><button class="mini" data-align="cy">中央</button><button class="mini" data-align="bottom">下</button></div>
+      </div>
+      <div class="fieldRow"><label>X / Y</label><input type="number" id="posX" style="width:90px"><input type="number" id="posY" style="width:90px"></div>
+      <button id="replayAll" class="primary">▶ アニメーション再生（全レイヤー）</button>
+      <button id="replaySel">▶ 選択中のみ再生</button>
+    </div>
+  </div>
+  <div id="side">
+    <div class="panel">
+      <h2>① プリセットを追加</h2>
+      <div class="presetGrid" id="presetGrid"></div>
+    </div>
+    <div class="panel">
+      <h2>② レイヤー一覧</h2>
+      <div id="layerList"></div>
+      <div class="hint">複数枚の重ね入れOK（例：人物テロップ2人分＋音楽テロップ）。チェックで表示/非表示、«» で順序変更。</div>
+    </div>
+    <div class="panel">
+      <h2>③ 編集（選択中）</h2>
+      <div id="inspector"><div class="hint">レイヤーを選択してください。</div></div>
+    </div>
+    <div class="panel">
+      <h2>③-B 均等配置（ゲスト名前テロップ）</h2>
+      <div class="fieldRow"><label>人数</label>
+        <select id="eqCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+        <label style="width:auto">並び</label>
+        <select id="eqDir"><option value="h">横並び</option><option value="v">縦並び</option></select>
+      </div>
+      <div id="eqGuests"></div>
+      <div class="grid2">
+        <div class="fieldRow"><label>余白</label><input type="number" id="eqMargin" value="90" style="width:70px"></div>
+        <div class="fieldRow"><label>間隔</label><input type="number" id="eqGap" value="40" style="width:70px"></div>
+        <div class="fieldRow"><label>縦位置Y(横並)</label><input type="number" id="eqPosY" value="560" style="width:70px"></div>
+        <div class="fieldRow"><label>横位置X(縦並)</label><input type="number" id="eqPosX" value="640" style="width:70px"></div>
+        <div class="fieldRow"><label>文字サイズ</label><input type="number" id="eqFs" value="44" style="width:70px"></div>
+        <div class="fieldRow"><label style="width:auto"><input type="checkbox" id="eqStagger" checked> 時差出現</label></div>
+      </div>
+      <button id="eqApply" class="primary">均等配置を生成 / 更新</button>
+      <div class="hint">スロット幅 = (画面幅 − 2×余白 − (n−1)×間隔) ÷ 人数 で均等割りし、各名前テロップをスロットの中央に配置します。再実行で前の生成分を差し替え。</div>
+    </div>
+    <div class="panel">
+      <h2>④ 書き出し</h2>
+      <div class="fieldRow"><label>背景</label>
+        <input type="color" id="stageBg" value="#3a3f45">
+        <button id="exportSvg">SVG 書き出し</button>
+        <button id="exportPng" class="primary">透過PNG 書き出し</button>
+      </div>
+      <div class="hint">SVG：ベクトルのまま編集可。PNG：背景を塗らないので透過のまま書き出されます（1920×1080）。</div>
+    </div>
+    <div class="panel">
+      <h2>⑤ 動画出力</h2>
+      <div class="grid2">
+        <div class="fieldRow"><label>長さ(秒)</label><input type="number" id="vidDur" value="6" min="1" max="60" style="width:70px"></div>
+        <div class="fieldRow"><label>FPS</label><input type="number" id="vidFps" value="30" min="10" max="60" style="width:70px"></div>
+        <div class="fieldRow"><label>解像度</label><select id="vidRes"><option value="1920x1080" selected>1920×1080</option><option value="1280x720">1280×720</option></select></div>
+        <div class="fieldRow"><label>背景</label><select id="vidBg">
+          <option value="transparent">透過 (WebM/Chrome)</option>
+          <option value="green">クロマキー緑</option>
+          <option value="color">単色</option></select></div>
+        <div class="fieldRow"><label>背景色</label><input type="color" id="vidBgColor" value="#000000"></div>
+      </div>
+      <button id="exportVid" class="primary">🎥 動画を書き出す</button>
+      <div style="height:6px;background:var(--panel2);border-radius:3px;margin-top:8px;overflow:hidden"><div id="vidProg" style="height:100%;width:0;background:var(--acc)"></div></div>
+      <div id="vidResult" class="hint">録画はリアルタイム処理のため、設定した秒数だけかかります。</div>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+/* ================= 基本状態 ================= */
+const SW = 1280, SH = 720;
+let layers = [], selId = null, seq = 1;
+
+const FONTS = {
+  mincho: '"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP",serif',
+  gothic: '"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif',
+  serif: 'Georgia,"Times New Roman",serif',
+  sans: 'Arial,"Helvetica Neue",sans-serif'
+};
+const FONT_LABEL = { mincho: "明朝", gothic: "ゴシック", serif: "欧文セリフ", sans: "欧文サンズ" };
+const CLEF = "\u{1D11E}"; // ト音記号
+const mctx = document.createElement("canvas").getContext("2d");
+function tw(t, f) { mctx.font = f; return mctx.measureText(t).width; }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+/* ================= 共通パーツ ================= */
+function defsFor(L, extra) {
+  return `<defs>
+  <linearGradient id="g${L.id}bg" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="${L.cBg1}" stop-opacity="${L.bgOp}"/>
+    <stop offset="1" stop-color="${L.cBg2}" stop-opacity="${L.bgOp}"/>
+  </linearGradient>
+  <linearGradient id="g${L.id}acc" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="${L.cAcc}"/>
+    <stop offset="1" stop-color="${L.cAcc}" stop-opacity="0.55"/>
+  </linearGradient>
+  <filter id="f${L.id}sh" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#000" flood-opacity="0.65"/>
+  </filter>${extra || ""}</defs>`;
+}
+function staffLines(x1, x2, cy, gap, op) {
+  let s = "";
+  for (let i = 0; i < 5; i++) {
+    const y = cy - gap * 2 + i * gap;
+    s += `<path d="M${x1} ${y} Q ${(x1 + x2) / 2} ${y - gap * 0.9} ${x2} ${y}" stroke="rgba(255,255,255,${op})" stroke-width="1.4" fill="none"/>`;
+  }
+  return s;
+}
+function clef(x, cy, size, op) {
+  return `<text x="${x}" y="${cy}" font-family="'Segoe UI Symbol','Noto Music',serif" font-size="${size}" fill="#b9c8de" fill-opacity="${op}" dominant-baseline="central">${CLEF}</text>`;
+}
+/* 名前プレート（1人分） */
+function namePlate(L, tName, tRole, x0) {
+  const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.42);
+  const nw = tw(tName || " ", `${fs}px ${fam}`);
+  const rw = tw(tRole || " ", `${fs2}px ${fam}`);
+  const W = Math.ceil(Math.max(nw, rw) + 46), H = Math.round(fs * 2.35);
+  let s = `<rect x="${x0}" y="0" width="6" height="${H}" fill="url(#g${L.id}acc)"/>`;
+  s += `<text x="${x0 + 22}" y="${H * 0.36}" font-family='${fam}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="2" filter="url(#f${L.id}sh)">${esc(tRole)}</text>`;
+  s += `<text x="${x0 + 22}" y="${H * 0.72}" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(tName)}</text>`;
+  s += `<line x1="${x0 + 22}" y1="${H * 0.9}" x2="${x0 + 22 + nw}" y2="${H * 0.9}" stroke="${L.cAcc}" stroke-width="2" opacity="0.85"/>`;
+  return { w: W, h: H, svg: s };
+}
+
+/* ================= プリセット定義 ================= */
+const PRESETS = {
+  musicA: {
+    label: "音楽①リボン", fields: [["t1", "曲名"], ["t2", "アーティスト"]],
+    def: { t1: "青春の輝き", t2: "Artist Name", fs: 52, font: "mincho", x: 480, y: 560, cBg1: "#101d38", cBg2: "#4e6f9e", bgOp: 0.75, cAcc: "#d84343", cTxt: "#ffffff", cSub: "#dfe7f2" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.52);
+      const t1w = tw(L.t1 || " ", `${fs}px ${fam}`), t2w = L.t2 ? tw(L.t2, `${fs2}px ${fam}`) : 0;
+      const padL = 44, padR = 130, gap = Math.round(fs * 0.5);
+      const W = Math.ceil(padL + t1w + gap + t2w + padR), H = Math.round(fs * 2.1);
+      const bandH = Math.round(fs * 1.2), bandY = Math.round((H - bandH) / 2), cy = H / 2, bandW = W - padR + 40;
+      let s = defsFor(L);
+      s += staffLines(padL - 16, W - 60, cy, 8, 0.3);
+      s += `<rect x="0" y="${bandY}" width="${bandW}" height="${bandH}" fill="url(#g${L.id}bg)"/>`;
+      s += `<rect x="0.5" y="${bandY + 0.5}" width="${bandW - 1}" height="${bandH - 1}" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1"/>`;
+      s += `<rect x="0" y="${bandY}" width="6" height="${bandH}" fill="${L.cAcc}"/>`;
+      let tx = padL;
+      s += `<text x="${tx}" y="${cy}" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      tx += t1w + gap;
+      if (L.t2) s += `<text x="${tx}" y="${cy}" font-family='${fam}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(L.t2)}</text>`;
+      s += clef(W - 108, cy, Math.round(H * 0.66), 0.9);
+      return { w: W, h: H, svg: s };
+    }
+  },
+  musicB: {
+    label: "音楽②平行四辺形", fields: [["t1", "曲名"], ["t2", "作曲者/アーティスト"]],
+    def: { t1: "A列車で行こう", t2: "Billy Strayhorn", fs: 50, font: "mincho", x: 90, y: 540, cBg1: "#0e1a30", cBg2: "#3d5a86", bgOp: 0.8, cAcc: "#8fb2e0", cTxt: "#ffffff", cSub: "#cfdcee" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.5);
+      const t1w = tw(L.t1 || " ", `${fs}px ${fam}`), t2w = L.t2 ? tw(L.t2, `${fs2}px ${fam}`) : 0;
+      const barW = Math.ceil(Math.max(t1w, t2w) + 90);
+      const H = Math.round(fs * 2.3), bandH = Math.round(fs * 1.55), bandY = Math.round((H - bandH) / 2);
+      const bx = 150, bx2 = bx + barW, sh = Math.round(bandH * 0.3);
+      const W = Math.ceil(bx2 + sh + 80), cy = H / 2;
+      let s = defsFor(L);
+      s += staffLines(60, bx2 - 30, cy, 9, 0.45);
+      s += `<polygon points="${bx + sh},${bandY} ${bx2 + sh},${bandY} ${bx2},${bandY + bandH} ${bx},${bandY + bandH}" fill="url(#g${L.id}bg)" stroke="rgba(255,255,255,0.35)" stroke-width="1"/>`;
+      s += clef(52, cy, Math.round(H * 0.72), 0.95);
+      const cxb = (bx + bx2) / 2 + sh / 2, divY = cy + fs * 0.18;
+      s += `<text x="${cxb}" y="${cy - fs * 0.28}" text-anchor="middle" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      s += `<line x1="${cxb - barW * 0.36}" y1="${divY}" x2="${cxb + barW * 0.36}" y2="${divY}" stroke="rgba(255,255,255,0.6)" stroke-width="1"/>`;
+      s += `<rect x="${cxb - 4}" y="${divY - 4}" width="8" height="8" fill="${L.cAcc}" transform="rotate(45 ${cxb} ${divY})"/>`;
+      if (L.t2) s += `<text x="${cxb}" y="${divY + fs2 * 0.95}" text-anchor="middle" font-family='${fam}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="2" text-decoration="underline">${esc(L.t2)}</text>`;
+      for (let i = 0; i < 3; i++) {
+        const ox = bx2 + 22 + i * 18;
+        s += `<polygon points="${ox + 14},${bandY + 10} ${ox + 22},${bandY + 10} ${ox + 8},${bandY + bandH - 10} ${ox},${bandY + bandH - 10}" fill="${L.cAcc}" opacity="${0.9 - i * 0.25}"/>`;
+      }
+      return { w: W, h: H, svg: s };
+    }
+  },
+  name: {
+    label: "名前", fields: [["t1", "名前"], ["t2", "役職"]],
+    def: { t1: "山田 太郎", t2: "指揮者", fs: 48, font: "gothic", x: 90, y: 520, cBg1: "#101d38", cBg2: "#4e6f9e", bgOp: 0.55, cAcc: "#4f8cff", cTxt: "#ffffff", cSub: "#e8eefb" },
+    build(L) {
+      const p = namePlate(L, L.t1, L.t2, 0);
+      const W = p.w + 24, H = p.h;
+      let s = defsFor(L);
+      s += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#g${L.id}bg)" rx="4"/>`;
+      s += p.svg;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  name2: {
+    label: "名前(2人)", fields: [["t1", "名前1"], ["t2", "役職1"], ["t3", "名前2"], ["t4", "役職2"]],
+    def: { t1: "山田 太郎", t2: "ピアノ", t3: "鈴木 花子", t4: "ヴァイオリン", fs: 44, font: "gothic", x: 220, y: 520, cBg1: "#101d38", cBg2: "#4e6f9e", bgOp: 0.55, cAcc: "#4f8cff", cTxt: "#ffffff", cSub: "#e8eefb" },
+    build(L) {
+      const p1 = namePlate(L, L.t1, L.t2, 0);
+      const gap = 34;
+      const p2 = namePlate(L, L.t3, L.t4, p1.w + gap);
+      const W = p1.w + gap + p2.w + 24, H = Math.max(p1.h, p2.h);
+      let s = defsFor(L);
+      s += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#g${L.id}bg)" rx="4"/>`;
+      s += p1.svg + p2.svg;
+      s += `<line x1="${p1.w + gap / 2}" y1="${H * 0.2}" x2="${p1.w + gap / 2}" y2="${H * 0.8}" stroke="rgba(255,255,255,0.35)" stroke-width="1"/>`;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  place: {
+    label: "地名", fields: [["t1", "場所名"], ["t2", "補足"]],
+    def: { t1: "すみだトリフォニーホール", t2: "大ホール", fs: 40, font: "gothic", x: 90, y: 80, cBg1: "#12331f", cBg2: "#2f7a4d", bgOp: 0.75, cAcc: "#7fe3a1", cTxt: "#ffffff", cSub: "#dff5e7" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.5);
+      const w1 = tw(L.t1 || " ", `${fs}px ${fam}`), w2 = L.t2 ? tw(L.t2, `${fs2}px ${fam}`) : 0;
+      const W = Math.ceil(w1 + w2 + 110), H = Math.round(fs * 1.9), cy = H / 2;
+      let s = defsFor(L);
+      s += `<rect x="0" y="0" width="${W}" height="${H}" rx="${H / 2}" fill="url(#g${L.id}bg)"/>`;
+      s += `<rect x="${26}" y="${cy - 6}" width="12" height="12" fill="${L.cAcc}" transform="rotate(45 ${32} ${cy})"/>`;
+      s += `<text x="${54}" y="${cy}" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      if (L.t2) s += `<text x="${54 + w1 + 18}" y="${cy}" font-family='${fam}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central">${esc(L.t2)}</text>`;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  caption: {
+    label: "字幕", fields: [["t1", "セリフ/字幕"]],
+    def: { t1: "ここに字幕が入ります", fs: 44, font: "gothic", x: 340, y: 600, cBg1: "#000000", cBg2: "#000000", bgOp: 0.35, cAcc: "#ffffff", cTxt: "#ffffff", cSub: "#ffffff" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs;
+      const W = Math.ceil(tw(L.t1 || " ", `${fs}px ${fam}`) + 60), H = Math.round(fs * 1.9), cy = H / 2;
+      let s = defsFor(L);
+      s += `<rect x="0" y="0" width="${W}" height="${H}" rx="8" fill="url(#g${L.id}bg)"/>`;
+      s += `<text x="${W / 2}" y="${cy}" text-anchor="middle" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" paint-order="stroke" stroke="#000" stroke-width="7" stroke-linejoin="round" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  news: {
+    label: "ニュース見出し", fields: [["t1", "見出し"], ["t2", "ラベル"]],
+    def: { t1: "重大な発表がありました", t2: "NEWS", fs: 40, font: "gothic", x: 70, y: 70, cBg1: "#f5f6f8", cBg2: "#dfe3e9", bgOp: 0.95, cAcc: "#c81e1e", cTxt: "#16181d", cSub: "#ffffff" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs;
+      const w1 = tw(L.t1 || " ", `${fs}px ${fam}`);
+      const lab = L.t2 || "NEWS", labW = tw(lab, `bold ${Math.round(fs * 0.5)}px ${FONTS.sans}`) + 34;
+      const W = Math.ceil(w1 + labW + 70), H = Math.round(fs * 1.9), cy = H / 2;
+      let s = defsFor(L, `<filter id="f${L.id}sh2" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity="0.35"/></filter>`);
+      s += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#g${L.id}bg)" filter="url(#f${L.id}sh2)"/>`;
+      s += `<rect x="0" y="0" width="${labW}" height="${H}" fill="${L.cAcc}"/>`;
+      s += `<text x="${labW / 2}" y="${cy}" text-anchor="middle" font-family='${FONTS.sans}' font-weight="bold" font-size="${Math.round(fs * 0.5)}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="1">${esc(lab)}</text>`;
+      s += `<text x="${labW + 26}" y="${cy}" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central">${esc(L.t1)}</text>`;
+      s += `<rect x="0" y="${H - 4}" width="${W}" height="4" fill="${L.cAcc}"/>`;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  flash: {
+    label: "速報", fields: [["t1", "速報テキスト"], ["t2", "バッジ"]],
+    def: { t1: "Just In: 重要なお知らせ", t2: "速報", fs: 42, font: "gothic", x: 70, y: 70, cBg1: "#6d0f0f", cBg2: "#b91c1c", bgOp: 0.92, cAcc: "#facc15", cTxt: "#ffffff", cSub: "#ffffff" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, badge = L.t2 || "速報";
+      const bFs = Math.round(fs * 0.62), bW = tw(badge, `bold ${bFs}px ${FONTS.gothic}`) + 36;
+      const w1 = tw(L.t1 || " ", `bold ${fs}px ${fam}`);
+      const W = Math.ceil(bW + w1 + 74), H = Math.round(fs * 2), cy = H / 2;
+      let s = defsFor(L);
+      s += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#g${L.id}bg)"/>`;
+      s += `<rect x="0" y="0" width="${W}" height="3" fill="${L.cAcc}"/><rect x="0" y="${H - 3}" width="${W}" height="3" fill="${L.cAcc}"/>`;
+      s += `<polygon points="0,0 ${bW + 16},0 ${bW},${H} 0,${H}" fill="${L.cAcc}" opacity="0.16"/>`;
+      s += `<text x="${20}" y="${cy}" font-family='${FONTS.gothic}' font-weight="bold" font-size="${bFs}" fill="${L.cAcc}" dominant-baseline="central">${esc(badge)}</text>`;
+      s += `<text x="${bW + 22}" y="${cy}" font-family='${fam}' font-weight="bold" font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  sns: {
+    label: "SNSハンドル", fields: [["t1", "表示名"], ["t2", "@ハンドル"]],
+    def: { t1: "Channel Name", t2: "@handle", fs: 38, font: "sans", x: 880, y: 70, cBg1: "#5b3df5", cBg2: "#b13df5", bgOp: 0.85, cAcc: "#ffffff", cTxt: "#ffffff", cSub: "#eadcff" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.55);
+      const w1 = tw(L.t1 || " ", `bold ${fs}px ${fam}`), w2 = tw(L.t2 || " ", `${fs2}px ${fam}`);
+      const W = Math.ceil(Math.max(w1, w2) + 120), H = Math.round(fs * 2.3), cy = H / 2;
+      let s = defsFor(L);
+      s += `<rect x="0" y="0" width="${W}" height="${H}" rx="${H / 2}" fill="url(#g${L.id}bg)"/>`;
+      s += `<text x="${34}" y="${cy}" font-family='${fam}' font-weight="bold" font-size="${Math.round(H * 0.5)}" fill="${L.cAcc}" fill-opacity="0.9" dominant-baseline="central">@</text>`;
+      s += `<text x="${86}" y="${cy - fs2 * 0.75}" font-family='${fam}' font-weight="bold" font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      if (L.t2) s += `<text x="${86}" y="${cy + fs2 * 0.8}" font-family='${fam}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central">${esc(L.t2)}</text>`;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  title: {
+    label: "タイトル", fields: [["t1", "タイトル"], ["t2", "サブタイトル"]],
+    def: { t1: "Spring Concert 2026", t2: "—定期演奏会—", fs: 72, font: "mincho", x: 340, y: 260, cBg1: "#ffffff", cBg2: "#ffffff", bgOp: 0, cAcc: "#e5c56a", cTxt: "#ffffff", cSub: "#e8e0c8" },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.32);
+      const w1 = tw(L.t1 || " ", `${fs}px ${fam}`);
+      const W = Math.ceil(w1 + 140), H = Math.round(fs * 2.1), cy = H / 2, cx = W / 2;
+      let s = defsFor(L);
+      s += `<line x1="${cx - w1 / 2 - 60}" y1="${cy - fs * 0.62}" x2="${cx + w1 / 2 + 60}" y2="${cy - fs * 0.62}" stroke="${L.cAcc}" stroke-width="1.6" opacity="0.9"/>`;
+      s += `<text x="${cx}" y="${cy}" text-anchor="middle" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" letter-spacing="3" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      if (L.t2) s += `<text x="${cx}" y="${cy + fs * 0.62}" text-anchor="middle" font-family='${fam}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="6">${esc(L.t2)}</text>`;
+      s += `<line x1="${cx - w1 / 2 - 60}" y1="${cy + fs * 0.95}" x2="${cx + w1 / 2 + 60}" y2="${cy + fs * 0.95}" stroke="${L.cAcc}" stroke-width="1.6" opacity="0.9"/>`;
+      return { w: W, h: H, svg: s };
+    }
+  }
+};
+
+const ANIMS = [
+  ["none", "なし"], ["fade", "フェードイン"], ["slideL", "左からスライド"], ["slideR", "右からスライド"],
+  ["slideUp", "下からスライド"], ["slideDown", "上からスライド"], ["zoom", "ズームイン"], ["wipe", "ワイプ(左→右)"], ["type", "タイプライター"]
+];
+
+/* ================= レイヤー操作 ================= */
+function addLayer(type) {
+  const P = PRESETS[type];
+  const L = Object.assign({
+    id: seq++, type, visible: true, anim: "fade", delay: 0, x: P.def.x, y: P.def.y
+  }, P.def);
+  buildLayer(L);
+  if (P.label === "字幕" || P.label === "タイトル") L.x = Math.round((SW - L._w) / 2);
+  layers.push(L);
+  selId = L.id;
+  render();
+}
+function buildLayer(L) {
+  const r = PRESETS[L.type].build(L);
+  L._w = r.w; L._h = r.h; L._svg = r.svg; L._img = null;
+}
+function getSel() { return layers.find(l => l.id === selId) || null; }
+
+/* ================= 描画 ================= */
+const stage = document.getElementById("stage");
+function render() {
+  stage.innerHTML = "";
+  for (const L of layers) {
+    if (!L.visible) continue;
+    const div = document.createElement("div");
+    div.className = "ly" + (L.id === selId ? " sel" : "") + (document.getElementById("dragToggle").checked ? "" : " drag-off");
+    div.style.left = (L.x / SW * 100) + "%";
+    div.style.top = (L.y / SH * 100) + "%";
+    div.style.width = (L._w / SW * 100) + "%";
+    div.dataset.id = L.id;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", `0 0 ${L._w} ${L._h}`);
+    svg.setAttribute("class", "lysvg");
+    svg.innerHTML = L._svg;
+    div.appendChild(svg);
+    applyAnim(div, L, true);
+    div.addEventListener("pointerdown", onLayerDown);
+    stage.appendChild(div);
+  }
+  renderLayerList();
+  renderInspector();
+}
+function applyAnim(div, L, instant) {
+  if (L.anim === "none") { div.style.animation = "none"; return; }
+  div.classList.remove(...div.classList);
+  div.classList.add("ly");
+  if (L.id === selId) div.classList.add("sel");
+  if (!document.getElementById("dragToggle").checked) div.classList.add("drag-off");
+  div.classList.add("an-" + L.anim);
+  div.style.animationDelay = (instant ? L.delay : 0) + "s";
+}
+function replayLayer(L) {
+  const div = stage.querySelector(`.ly[data-id="${L.id}"]`);
+  if (!div) return;
+  div.style.animation = "none"; void div.offsetWidth; div.style.animation = "";
+  applyAnim(div, L, false);
+}
+function renderLayerList() {
+  const box = document.getElementById("layerList");
+  box.innerHTML = "";
+  layers.forEach((L, i) => {
+    const row = document.createElement("div");
+    row.className = "layerRow" + (L.id === selId ? " sel" : "");
+    row.innerHTML = `<input type="checkbox" ${L.visible ? "checked" : ""} data-act="vis">
+      <span class="nm">${esc(PRESETS[L.type].label)}: ${esc(L.t1 || "")}</span>
+      <button class="mini" data-act="up" ${i === 0 ? "disabled" : ""}>«</button>
+      <button class="mini" data-act="down" ${i === layers.length - 1 ? "disabled" : ""}>»</button>
+      <button class="mini" data-act="dup">複製</button>
+      <button class="mini" data-act="del">削除</button>`;
+    row.querySelector(".nm").onclick = () => { selId = L.id; render(); };
+    row.querySelectorAll("[data-act]").forEach(el => {
+      el.addEventListener("change" , () => {}); // noop
+      el.addEventListener("click", () => {
+        const a = el.dataset.act;
+        if (a === "vis") { L.visible = el.checked; render(); }
+        else if (a === "up" && i > 0) { [layers[i - 1], layers[i]] = [layers[i], layers[i - 1]]; render(); }
+        else if (a === "down" && i < layers.length - 1) { [layers[i + 1], layers[i]] = [layers[i], layers[i + 1]]; render(); }
+        else if (a === "dup") { const c = JSON.parse(JSON.stringify(L)); c.id = seq++; layers.push(c); selId = c.id; render(); }
+        else if (a === "del") { layers = layers.filter(x => x.id !== L.id); if (selId === L.id) selId = layers.length ? layers[layers.length - 1].id : null; render(); }
+      });
+      if (el.dataset.act === "vis") el.addEventListener("change", () => { L.visible = el.checked; render(); });
+    });
+    box.appendChild(row);
+  });
+  if (!layers.length) box.innerHTML = '<div class="hint">まだレイヤーがありません。プリセットから追加してください。</div>';
+}
+function renderInspector() {
+  const box = document.getElementById("inspector");
+  const L = getSel();
+  if (!L) { box.innerHTML = '<div class="hint">レイヤーを選択してください。</div>'; return; }
+  const P = PRESETS[L.type];
+  let h = "";
+  for (const [key, label] of P.fields) {
+    h += `<div class="fieldRow"><label>${label}</label><input type="text" data-k="${key}" value="${esc(L[key] || "")}"></div>`;
+  }
+  h += `<div class="fieldRow"><label>フォント</label><select data-k="font">${Object.keys(FONTS).map(f => `<option value="${f}" ${L.font === f ? "selected" : ""}>${FONT_LABEL[f]}</option>`).join("")}</select>
+        <label style="width:auto">サイズ</label><input type="number" data-k="fs" value="${L.fs}" style="width:64px"></div>`;
+  h += `<div class="grid2">
+    <div class="fieldRow"><label>文字色</label><input type="color" data-k="cTxt" value="${L.cTxt}"></div>
+    <div class="fieldRow"><label>サブ文字</label><input type="color" data-k="cSub" value="${L.cSub}"></div>
+    <div class="fieldRow"><label>背景①</label><input type="color" data-k="cBg1" value="${L.cBg1}"></div>
+    <div class="fieldRow"><label>背景②</label><input type="color" data-k="cBg2" value="${L.cBg2}"></div>
+    <div class="fieldRow"><label>アクセント</label><input type="color" data-k="cAcc" value="${L.cAcc}"></div>
+    <div class="fieldRow"><label>背景の濃さ</label><input type="number" data-k="bgOp" value="${L.bgOp}" step="0.05" min="0" max="1" style="width:70px"></div>
+  </div>`;
+  h += `<div class="fieldRow"><label>アニメーション</label><select data-k="anim">${ANIMS.map(a => `<option value="${a[0]}" ${L.anim === a[0] ? "selected" : ""}>${a[1]}</option>`).join("")}</select>
+        <label style="width:auto">遅延(s)</label><input type="number" data-k="delay" value="${L.delay}" step="0.1" style="width:60px"></div>`;
+  box.innerHTML = h;
+  box.querySelectorAll("[data-k]").forEach(el => {
+    const k = el.dataset.k;
+    const ev = (el.tagName === "SELECT" || el.type === "color") ? "change" : "input";
+    el.addEventListener(ev, () => {
+      if (k === "fs" || k === "delay") L[k] = parseFloat(el.value) || 0;
+      else if (k === "bgOp") L[k] = Math.min(1, Math.max(0, parseFloat(el.value) || 0));
+      else L[k] = el.value;
+      buildLayer(L);
+      render();
+    });
+  });
+  document.getElementById("posX").value = Math.round(L.x);
+  document.getElementById("posY").value = Math.round(L.y);
+}
+
+/* ================= ドラッグ移動 ================= */
+let drag = null;
+function onLayerDown(e) {
+  if (!document.getElementById("dragToggle").checked) return;
+  const div = e.currentTarget;
+  const L = layers.find(l => l.id === +div.dataset.id);
+  selId = L.id; render();
+  const newDiv = stage.querySelector(`.ly[data-id="${L.id}"]`);
+  const rect = stage.getBoundingClientRect();
+  const k = SW / rect.width;
+  drag = { L, sx: e.clientX, sy: e.clientY, ox: L.x, oy: L.y, k };
+  newDiv.setPointerCapture(e.pointerId);
+  newDiv.addEventListener("pointermove", onLayerMove);
+  newDiv.addEventListener("pointerup", () => { drag = null; }, { once: true });
+  e.preventDefault();
+}
+function onLayerMove(e) {
+  if (!drag) return;
+  drag.L.x = Math.round(drag.ox + (e.clientX - drag.sx) * drag.k);
+  drag.L.y = Math.round(drag.oy + (e.clientY - drag.sy) * drag.k);
+  const div = stage.querySelector(`.ly[data-id="${drag.L.id}"]`);
+  div.style.left = (drag.L.x / SW * 100) + "%";
+  div.style.top = (drag.L.y / SH * 100) + "%";
+  document.getElementById("posX").value = drag.L.x;
+  document.getElementById("posY").value = drag.L.y;
+}
+
+/* ================= 書き出し ================= */
+function exportSVG() {
+  const bgOn = !document.getElementById("bgToggle").checked;
+  const bgCol = document.getElementById("stageBg").value;
+  let body = layers.filter(L => L.visible).map(L =>
+    `<g transform="translate(${L.x},${L.y})">${L._svg}</g>`).join("\n");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}" viewBox="0 0 ${SW} ${SH}">
+${bgOn ? `<rect width="${SW}" height="${SH}" fill="${bgCol}"/>` : ""}
+${body}
+</svg>`;
+  download(new Blob([svg], { type: "image/svg+xml" }), "telop.svg");
+}
+async function exportPNG() {
+  const bgOn = !document.getElementById("bgToggle").checked;
+  const bgCol = document.getElementById("stageBg").value;
+  let body = layers.filter(L => L.visible).map(L =>
+    `<g transform="translate(${L.x},${L.y})">${L._svg}</g>`).join("\n");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}" viewBox="0 0 ${SW} ${SH}">
+${bgOn ? `<rect width="${SW}" height="${SH}" fill="${bgCol}"/>` : ""}
+${body}
+</svg>`;
+  try { await document.fonts.ready; } catch (e) {}
+  const img = new Image();
+  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  const c = document.createElement("canvas");
+  c.width = 1920; c.height = 1080;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 1920, 1080);
+  ctx.drawImage(img, 0, 0, 1920, 1080);
+  c.toBlob(b => { if (b) download(b, "telop.png"); else alert("PNG書き出しに失敗しました"); }, "image/png");
+}
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/* ================= UI初期化 ================= */
+const pg = document.getElementById("presetGrid");
+for (const [key, P] of Object.entries(PRESETS)) {
+  const b = document.createElement("button");
+  b.textContent = P.label;
+  b.onclick = () => addLayer(key);
+  pg.appendChild(b);
+}
+document.getElementById("dragToggle").addEventListener("change", render);
+document.getElementById("bgToggle").addEventListener("change", () => {
+  document.getElementById("stageBox").classList.toggle("transparent", document.getElementById("bgToggle").checked);
+});
+document.getElementById("replayAll").onclick = () => layers.filter(L => L.visible).forEach(replayLayer);
+document.getElementById("replaySel").onclick = () => { const L = getSel(); if (L) replayLayer(L); };
+document.getElementById("exportSvg").onclick = exportSVG;
+document.getElementById("exportPng").onclick = exportPNG;
+document.getElementById("stageBg").addEventListener("input", () => {
+  if (!document.getElementById("bgToggle").checked)
+    document.getElementById("stageBox").style.background = document.getElementById("stageBg").value;
+});
+document.querySelectorAll("[data-align]").forEach(b => b.onclick = () => {
+  const L = getSel(); if (!L) return;
+  const a = b.dataset.align;
+  if (a === "left") L.x = 0; if (a === "cx") L.x = Math.round((SW - L._w) / 2); if (a === "right") L.x = SW - L._w;
+  if (a === "top") L.y = 0; if (a === "cy") L.y = Math.round((SH - L._h) / 2); if (a === "bottom") L.y = SH - L._h;
+  render();
+});
+document.getElementById("posX").addEventListener("input", e => { const L = getSel(); if (L) { L.x = +e.value; render(); } });
+document.getElementById("posY").addEventListener("input", e => { const L = getSel(); if (L) { L.y = +e.value; render(); } });
+
+/* ================= 動画出力（canvas + MediaRecorder） ================= */
+const ANIM_DUR = { fade:.7, slideL:.6, slideR:.6, slideUp:.6, slideDown:.6, zoom:.5, wipe:.8, type:1.2 };
+function easeOut(p){ return 1 - Math.pow(1 - p, 3); }
+function svgToImage(L){
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${L._w}" height="${L._h}" viewBox="0 0 ${L._w} ${L._h}">` + L._svg + `</svg>`;
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+function drawLayerCanvas(ctx, L, t, W, H){
+  if(!L._img) return;
+  const k = W / SW;
+  const dur = ANIM_DUR[L.anim] || 0;
+  let alpha = 1, dx = 0, dy = 0, sc = 1, clipW = null;
+  if(L.anim !== "none" && dur){
+    const p = Math.min(1, Math.max(0, (t - (L.delay || 0)) / dur));
+    if(p <= 0) return;
+    const e = easeOut(p);
+    switch(L.anim){
+      case "fade": alpha = e; break;
+      case "slideL": alpha = e; dx = -70 * (1 - e); break;
+      case "slideR": alpha = e; dx = 70 * (1 - e); break;
+      case "slideUp": alpha = e; dy = 50 * (1 - e); break;
+      case "slideDown": alpha = e; dy = -50 * (1 - e); break;
+      case "zoom": alpha = e; sc = .6 + .4 * e; break;
+      case "wipe": clipW = L._w * e; break;
+      case "type": clipW = L._w * (Math.ceil(p * 24) / 24); break;
+    }
+  }
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.translate((L.x + dx) * k, (L.y + dy) * k);
+  if(clipW != null){ ctx.beginPath(); ctx.rect(-6 * k, -6 * k, (clipW + 6) * k, L._h * k + 12 * k); ctx.clip(); }
+  ctx.scale(sc, sc);
+  ctx.drawImage(L._img, 0, 0, L._w * k, L._h * k);
+  ctx.restore();
+}
+async function exportVideo(){
+  const btn = document.getElementById("exportVid");
+  const res = document.getElementById("vidResult");
+  const prog = document.getElementById("vidProg");
+  if(typeof MediaRecorder === "undefined"){ res.textContent = "このブラウザはMediaRecorder非対応です"; return; }
+  let mime = "";
+  for(const c of ["video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]){
+    if(MediaRecorder.isTypeSupported(c)){ mime = c; break; }
+  }
+  if(!mime){ res.textContent = "対応する動画形式がありません"; return; }
+  const dur = Math.max(1, +document.getElementById("vidDur").value || 6);
+  const fps = Math.max(10, +document.getElementById("vidFps").value || 30);
+  const resParts = document.getElementById("vidRes").value.split("x");
+  const W = +resParts[0], H = +resParts[1];
+  const bgMode = document.getElementById("vidBg").value;
+  const bgCol = document.getElementById("vidBgColor").value;
+  btn.disabled = true;
+  res.textContent = "レイヤーを準備中...";
+  const vis = layers.filter(L => L.visible);
+  try { await document.fonts.ready; } catch(e) {}
+  for(const L of vis){ if(!L._img) L._img = await svgToImage(L); }
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  const stream = c.captureStream(fps);
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12000000 });
+  const chunks = [];
+  rec.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => rec.onstop = r);
+  const t0 = performance.now();
+  rec.start();
+  (function frame(){
+    const t = (performance.now() - t0) / 1000;
+    ctx.clearRect(0, 0, W, H);
+    if(bgMode === "green"){ ctx.fillStyle = "#00b140"; ctx.fillRect(0, 0, W, H); }
+    else if(bgMode === "color"){ ctx.fillStyle = bgCol; ctx.fillRect(0, 0, W, H); }
+    for(const L of vis) drawLayerCanvas(ctx, L, t, W, H);
+    prog.style.width = Math.min(100, t / dur * 100) + "%";
+    if(t < dur) requestAnimationFrame(frame); else rec.stop();
+  })();
+  await stopped;
+  const ext = mime.startsWith("video/mp4") ? "mp4" : "webm";
+  const blob = new Blob(chunks, { type: mime });
+  const url = URL.createObjectURL(blob);
+  res.innerHTML = "";
+  const v = document.createElement("video");
+  v.src = url; v.controls = true; v.style.maxWidth = "100%";
+  const a = document.createElement("a");
+  a.href = url; a.download = "telop." + ext;
+  a.textContent = "⬇ telop." + ext + " をダウンロード";
+  res.appendChild(v);
+  res.appendChild(document.createElement("br"));
+  res.appendChild(a);
+  btn.disabled = false;
+}
+
+/* ================= 均等配置（ゲスト名前テロップ） ================= */
+function renderEqGuests(){
+  const n = +document.getElementById("eqCount").value;
+  const box = document.getElementById("eqGuests");
+  box.innerHTML = "";
+  const defaults = ["山田 太郎", "鈴木 花子", "佐藤 次郎", "田中 美咲", "伊藤 健太"];
+  const roles = ["司会", "ゲスト", "ゲスト", "ゲスト", "ゲスト"];
+  for(let i = 0; i < n; i++){
+    const row = document.createElement("div");
+    row.className = "fieldRow";
+    row.innerHTML = `<label>${i + 1}人目</label>
+      <input type="text" class="eqName" value="${esc(defaults[i])}" placeholder="名前" style="flex:1.4">
+      <input type="text" class="eqRole" value="${esc(roles[i])}" placeholder="役職" style="flex:1">`;
+    box.appendChild(row);
+  }
+}
+function applyEqual(){
+  const n = +document.getElementById("eqCount").value;
+  const dir = document.getElementById("eqDir").value;
+  const margin = +document.getElementById("eqMargin").value || 0;
+  const gap = +document.getElementById("eqGap").value || 0;
+  const posY = +document.getElementById("eqPosY").value || 0;
+  const posX = +document.getElementById("eqPosX").value || 0;
+  const fs = +document.getElementById("eqFs").value || 44;
+  const stagger = document.getElementById("eqStagger").checked;
+  const names = [...document.querySelectorAll("#eqGuests .eqName")].map(el => el.value);
+  const roles = [...document.querySelectorAll("#eqGuests .eqRole")].map(el => el.value);
+  layers = layers.filter(L => !L._eq);
+  const base = PRESETS.name.def;
+  const slotW = (SW - 2 * margin - (n - 1) * gap) / n;
+  const slotH = (SH - 2 * margin - (n - 1) * gap) / n;
+  for(let i = 0; i < n; i++){
+    const L = Object.assign({}, base, {
+      id: seq++, type: "name", visible: true, anim: "slideR",
+      delay: stagger ? i * 0.18 : 0,
+      t1: names[i] || ("ゲスト" + (i + 1)), t2: roles[i] || "", fs
+    });
+    buildLayer(L);
+    if(dir === "h"){
+      L.x = Math.round(margin + i * (slotW + gap) + (slotW - L._w) / 2);
+      L.y = Math.round(posY - L._h / 2);
+    } else {
+      L.y = Math.round(margin + i * (slotH + gap) + (slotH - L._h) / 2);
+      L.x = Math.round(posX - L._w / 2);
+    }
+    L._eq = true;
+    layers.push(L);
+  }
+  selId = layers.length ? layers[layers.length - 1].id : null;
+  render();
+}
+
+/* 初期サンプル */
+document.getElementById("eqCount").addEventListener("change", renderEqGuests);
+document.getElementById("eqApply").onclick = applyEqual;
+document.getElementById("exportVid").onclick = exportVideo;
+renderEqGuests();
+addLayer("musicA");
+addLayer("name");
+</script>
+</body>
+</html>
