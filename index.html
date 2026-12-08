@@ -38,6 +38,7 @@ button.mini{padding:2px 6px;font-size:11px}
 .fieldRow label{width:86px;color:var(--sub);flex-shrink:0;font-size:11px}
 .fieldRow input[type=text],.fieldRow input[type=number],.fieldRow select{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:4px;padding:4px 6px;min-width:0}
 .fieldRow input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--line);background:none;border-radius:4px}
+.fieldRow textarea{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:4px;padding:4px 6px;min-width:0;resize:vertical;font-family:inherit;font-size:12px;line-height:1.5}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .hint{color:var(--sub);font-size:11px;margin-top:6px;line-height:1.6}
 /* ===== アニメーション ===== */
@@ -160,7 +161,29 @@ const FONTS = {
 const FONT_LABEL = { mincho: "明朝", gothic: "ゴシック", serif: "欧文セリフ", sans: "欧文サンズ" };
 const CLEF = "\u{1D11E}"; // ト音記号
 const mctx = document.createElement("canvas").getContext("2d");
-function tw(t, f) { mctx.font = f; return mctx.measureText(t).width; }
+function tw(t, f) {
+  mctx.font = f;
+  const ls = String(t).split("\n");
+  let w = 0;
+  for (const l of ls) w = Math.max(w, mctx.measureText(l || " ").width);
+  return w;
+}
+const ROLES = ["指揮","ソプラノ","アルト","テノール","バリトン","バス","合唱","ピアノ","ヴァイオリン","ヴィオラ","チェロ","コントラバス","フルート","オーボエ","クラリネット","ファゴット","サクソフォン","ホルン","トランペット","トロンボーン","チューバ","ティンパニ","打楽器","ハープ","マリンバ","作曲","作詞","編曲","訳詞","独奏","歌唱","演奏","オーケストラ","吹奏楽","企画・制作","録音・映像"];
+function creditsSVG(L, cx, y0, o) {
+  const fam = FONTS[L.font];
+  const crs = (L.credits || []).filter(c => c && (c.role || c.name));
+  let s = "";
+  crs.forEach((c, i) => {
+    const y = y0 + i * o.lh;
+    const rw = c.role ? tw(c.role, `bold ${o.rs}px ${fam}`) : 0;
+    const nw = tw(c.name || " ", `${o.ns}px ${fam}`);
+    const gap = (c.role && c.name) ? Math.round(o.ns * 0.6) : 0;
+    const x0 = Math.round(cx - (rw + gap + nw) / 2);
+    if (c.role) s += `<text x="${x0}" y="${y}" font-family='${fam}' font-weight="bold" font-size="${o.rs}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="1">${esc(c.role)}</text>`;
+    if (c.name) s += `<text x="${x0 + rw + gap}" y="${y}" font-family='${fam}' font-size="${o.ns}" fill="${L.cTxt}" dominant-baseline="central" filter="url(#f${L.id}sh)">${esc(c.name)}</text>`;
+  });
+  return s;
+}
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 /* ================= 共通パーツ ================= */
@@ -367,6 +390,113 @@ const PRESETS = {
       s += `<text x="${cx}" y="${cy}" text-anchor="middle" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" letter-spacing="3" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
       if (L.t2) s += `<text x="${cx}" y="${cy + fs * 0.62}" text-anchor="middle" font-family='${fam}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="6">${esc(L.t2)}</text>`;
       s += `<line x1="${cx - w1 / 2 - 60}" y1="${cy + fs * 0.95}" x2="${cx + w1 / 2 + 60}" y2="${cy + fs * 0.95}" stroke="${L.cAcc}" stroke-width="1.6" opacity="0.9"/>`;
+      return { w: W, h: H, svg: s };
+    }
+  },
+  musicK: {
+    label: "音楽③精細再現", credits: true, fields: [["t1", "曲名"], ["t2", "作曲者/アーティスト"]],
+    def: { t1: "A列車で行こう", t2: "Billy Strayhorn", fs: 56, font: "mincho", x: 110, y: 470, cBg1: "#0c1425", cBg2: "#3a5a8a", bgOp: 0.92, cAcc: "#9db4d6", cTxt: "#ffffff", cSub: "#eef3fa", credits: [] },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.5);
+      const t1w = tw(L.t1 || " ", `bold ${fs}px ${fam}`), t2w = L.t2 ? tw(L.t2, `${fs2}px ${fam}`) : 0;
+      const bx = Math.round(fs * 2.7);
+      const barW = Math.ceil(Math.max(t1w, t2w) + fs * 1.7);
+      const bandH = Math.round(fs * 2.1), sh = Math.round(bandH * 0.42);
+      const crs = (L.credits || []).filter(c => c && (c.role || c.name));
+      const crH = crs.length ? crs.length * Math.round(fs * 0.95) + Math.round(fs * 0.4) : 0;
+      const bandBlockH = Math.round(bandH * 1.4);
+      const H = bandBlockH + crH, bandY = Math.round((bandBlockH - bandH) / 2);
+      const W = Math.ceil(bx + barW + sh + fs * 2.3), cy = bandBlockH / 2;
+      const cl = `font-family='${fam}' font-weight="bold"`; // 共通
+      let s = defsFor(L, `<linearGradient id="g${L.id}hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/></linearGradient><linearGradient id="g${L.id}tx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d5e2f4"/></linearGradient><linearGradient id="g${L.id}cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5f9ff"/><stop offset="1" stop-color="#a9bcd6"/></linearGradient>`);
+      // 五線譜（左端から波うちながら右へフェード）
+      for (let i = 0; i < 5; i++) {
+        const y0 = cy - fs * 0.6 + i * fs * 0.23;
+        s += `<path d="M${bx - Math.round(fs * 2.2)} ${y0 + 12} C ${bx - 60} ${y0 - 14}, ${bx - 10} ${y0 + 16}, ${bx + 100} ${y0 - 6} S ${bx + 280} ${y0 + 8}, ${bx + barW * 0.72} ${y0 - 2}" stroke="rgba(222,234,250,${(0.5 - i * 0.06).toFixed(2)})" stroke-width="2" fill="none"/>`;
+      }
+      // バンド本体（両端スラントの平行四辺形）＋上半分のハイライト
+      const poly = `${bx + sh},${bandY} ${bx + barW + sh},${bandY} ${bx + barW},${bandY + bandH} ${bx},${bandY + bandH}`;
+      s += `<polygon points="${poly}" fill="url(#g${L.id}bg)" fill-opacity="${L.bgOp}"/>`;
+      s += `<polygon points="${poly}" fill="url(#g${L.id}hi)"/>`;
+      s += `<polygon points="${poly}" fill="none" stroke="rgba(232,201,106,0.55)" stroke-width="1"/>`;
+      // 上下の細い白エッジライン
+      s += `<line x1="${bx + 6}" y1="${bandY + 1}" x2="${bx + barW + sh - 6}" y2="${bandY + 1}" stroke="rgba(255,255,255,0.55)" stroke-width="1.5"/>`;
+      s += `<line x1="${bx + 6}" y1="${bandY + bandH - 1}" x2="${bx + barW - 6}" y2="${bandY + bandH - 1}" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>`;
+      // 左端の大きなト音記号（白〜薄灰グラデ、バンドに重なる）
+      s += `<text x="${Math.round(bx - fs * 0.95)}" y="${cy}" font-family="'Segoe UI Symbol','Noto Music',serif" font-size="${Math.round(H * 0.92)}" fill="url(#g${L.id}cl)" dominant-baseline="central" filter="url(#f${L.id}sh)">${CLEF}</text>`;
+      // 曲名：3層のストローク（濃紺アウト→紺ミドル→白グラデ文字）
+      const cxb = bx + barW / 2 + sh / 2, t1y = cy - fs * 0.42;
+      const tAttrs = `text-anchor="middle" ${cl} font-size="${fs}" dominant-baseline="central"`; 
+      s += `<text x="${cxb}" y="${t1y}" ${tAttrs} fill="none" stroke="#0a1424" stroke-width="${(fs * 0.26).toFixed(1)}" stroke-linejoin="round" opacity="0.95">${esc(L.t1)}</text>`;
+      s += `<text x="${cxb}" y="${t1y}" ${tAttrs} fill="none" stroke="#33517f" stroke-width="${(fs * 0.12).toFixed(1)}" stroke-linejoin="round">${esc(L.t1)}</text>`;
+      s += `<text x="${cxb}" y="${t1y}" ${tAttrs} fill="url(#g${L.id}tx)" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      // 区切り線＋中央ダイヤ飾り
+      const divY = cy + fs * 0.16;
+      s += `<line x1="${cxb - barW * 0.4}" y1="${divY}" x2="${cxb + barW * 0.4}" y2="${divY}" stroke="rgba(255,255,255,0.65)" stroke-width="1"/>`;
+      s += `<rect x="${cxb - 4.5}" y="${divY - 4.5}" width="9" height="9" fill="#e8c96a" opacity="0.95" transform="rotate(45 ${cxb} ${divY})"/>`;
+      // サブ（作曲者）：セリフ体＋下線＋シャドウ
+      if (L.t2) {
+        const t2y = divY + fs2 * 1.05;
+        s += `<text x="${cxb}" y="${t2y}" text-anchor="middle" font-family='${FONTS.serif}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="3" filter="url(#f${L.id}sh)">${esc(L.t2)}</text>`;
+        s += `<line x1="${cxb - t2w / 2 - 10}" y1="${t2y + fs2 * 0.72}" x2="${cxb + t2w / 2 + 10}" y2="${t2y + fs2 * 0.72}" stroke="rgba(255,255,255,0.8)" stroke-width="1.2"/>`;
+      }
+      // 右側の斜線アクセント3本
+      for (let i = 0; i < 3; i++) {
+        const ox = bx + barW + 26 + i * Math.round(fs * 0.42);
+        const oh = bandH - 24 - i * 8;
+        s += `<polygon points="${ox + 15},${bandY + 12} ${ox + 24},${bandY + 12} ${ox + 9},${bandY + 12 + oh} ${ox},${bandY + 12 + oh}" fill="${L.cAcc}" opacity="${(0.9 - i * 0.28).toFixed(2)}"/>`;
+      }
+      if (crs.length) s += creditsSVG(L, cxb, H - crH + Math.round(fs * 0.5), { lh: Math.round(fs * 0.95), rs: Math.round(fs * 0.42), ns: Math.round(fs * 0.58) });
+      return { w: W, h: H, svg: s };
+    }
+  },
+  musicS: {
+    label: "ソリスト登場", center: true, credits: true, fields: [["t1", "演奏者名"], ["t2", "楽器 (例: Piano Solo)"], ["t3", "作曲家/曲目"]],
+    def: { t1: "山田 花子", t2: "Piano Solo", t3: "ショパン / バラード第1番", fs: 56, font: "mincho", x: 380, y: 250, cBg1: "#000000", cBg2: "#000000", bgOp: 0, cAcc: "#d4b56a", cTxt: "#ffffff", cSub: "#e8ddc4",
+      credits: [{ role: "共演", name: "市交響楽団" }] },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fsS = Math.round(fs * 0.38), fsSub = Math.round(fs * 0.42);
+      const crs = (L.credits || []).filter(c => c && (c.role || c.name));
+      const wN = tw(L.t1 || " ", `${fs}px ${fam}`);
+      const wI = tw(L.t2 || " ", `${fsS}px ${FONTS.serif}`);
+      const wS = tw(L.t3 || " ", `${fsSub}px ${FONTS.serif}`);
+      const W = Math.ceil(Math.max(wN, wI, wS) + 160);
+      const cx = W / 2;
+      const yI = Math.round(fs * 0.55), yL = Math.round(fs * 1.35), yN = Math.round(fs * 2.3), yS = Math.round(fs * 3.15);
+      const yC0 = (L.t3 ? yS : yL) + Math.round(fs * 1.0);
+      const lh = Math.round(fs * 0.9);
+      const H = yC0 + crs.length * lh + Math.round(fs * 0.3);
+      let s = defsFor(L, `<linearGradient id="g${L.id}tx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e8e0cd"/></linearGradient><linearGradient id="g${L.id}au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0dba0"/><stop offset="1" stop-color="#c9a44a"/></linearGradient>`);
+      if (L.t2) s += `<text x="${cx}" y="${yI}" text-anchor="middle" font-family='${FONTS.serif}' font-size="${fsS}" fill="url(#g${L.id}au)" dominant-baseline="central" letter-spacing="8">${esc(L.t2)}</text>`;
+      const lw = Math.round(Math.max(wN, wI) * 0.55 + 60);
+      s += `<line x1="${cx - lw / 2}" y1="${yL}" x2="${cx + lw / 2}" y2="${yL}" stroke="${L.cAcc}" stroke-width="1.2" opacity="0.85"/>`;
+      for (const dx of [cx - lw / 2, cx + lw / 2]) s += `<rect x="${dx - 4}" y="${yL - 4}" width="8" height="8" fill="url(#g${L.id}au)" transform="rotate(45 ${dx} ${yL})"/>`;
+      s += `<text x="${cx}" y="${yN}" text-anchor="middle" font-family='${fam}' font-size="${fs}" fill="url(#g${L.id}tx)" dominant-baseline="central" letter-spacing="6" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      if (L.t3) s += `<text x="${cx}" y="${yS}" text-anchor="middle" font-family='${FONTS.serif}' font-style="italic" font-size="${fsSub}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="2">${esc(L.t3)}</text>`;
+      if (crs.length) s += creditsSVG(L, cx, yC0, { lh, rs: Math.round(fs * 0.4), ns: Math.round(fs * 0.56) });
+      return { w: W, h: H, svg: s };
+    }
+  },
+  musicCredit: {
+    label: "音楽クレジット", center: true, credits: true, fields: [["t1", "曲名"], ["t2", "作曲者/団体"]],
+    def: { t1: "交響曲第5番", t2: "L. v. Beethoven", fs: 46, font: "mincho", x: 400, y: 180, cBg1: "#000000", cBg2: "#000000", bgOp: 0, cAcc: "#c9a44a", cTxt: "#ffffff", cSub: "#d9c88f",
+      credits: [{ role: "指揮", name: "山田 太郎" }, { role: "ピアノ", name: "鈴木 花子" }, { role: "ヴァイオリン", name: "佐藤 次郎" }] },
+    build(L) {
+      const fam = FONTS[L.font], fs = L.fs, fs2 = Math.round(fs * 0.45);
+      const crs = (L.credits || []).filter(c => c && (c.role || c.name));
+      const w1 = tw(L.t1 || " ", `${fs}px ${fam}`), w2 = tw(L.t2 || " ", `${fs2}px ${fam}`);
+      const W = Math.ceil(Math.max(w1, w2) + 140);
+      const lh = Math.round(fs * 0.95), rs = Math.round(fs * 0.42), ns = Math.round(fs * 0.6);
+      const yT = Math.round(fs * 0.95);
+      const ySep = yT + Math.round(fs * 0.66);
+      const ySub = ySep + Math.round(fs2 * 1.2);
+      const yCr0 = (L.t2 ? ySub : ySep) + Math.round(lh * 0.7);
+      const H = yCr0 + crs.length * lh + Math.round(fs * 0.35);
+      let s = defsFor(L);
+      s += `<text x="${W / 2}" y="${yT}" text-anchor="middle" font-family='${fam}' font-size="${fs}" fill="${L.cTxt}" dominant-baseline="central" letter-spacing="2" filter="url(#f${L.id}sh)">${esc(L.t1)}</text>`;
+      s += `<line x1="${W / 2 - w1 / 2 - 30}" y1="${ySep}" x2="${W / 2 + w1 / 2 + 30}" y2="${ySep}" stroke="${L.cAcc}" stroke-width="1.4" opacity="0.9"/>`;
+      if (L.t2) s += `<text x="${W / 2}" y="${ySub}" text-anchor="middle" font-family='${FONTS.serif}' font-size="${fs2}" fill="${L.cSub}" dominant-baseline="central" letter-spacing="2">${esc(L.t2)}</text>`;
+      s += creditsSVG(L, W / 2, yCr0, { lh, rs, ns });
       return { w: W, h: H, svg: s };
     }
   },
@@ -606,23 +736,35 @@ const ANIMS = [
 function addLayer(type) {
   const P = PRESETS[type];
   const L = Object.assign({
-    id: seq++, type, visible: true, anim: "fade", delay: 0, x: P.def.x, y: P.def.y
-  }, P.def);
+    id: seq++, type, visible: true, anim: "fade", delay: 0
+  }, JSON.parse(JSON.stringify(P.def)));
   buildLayer(L);
   if (P.center || P.label === "字幕" || P.label === "タイトル") L.x = Math.round((SW - L._w) / 2);
   layers.push(L);
   selId = L.id;
   render();
 }
+function multilineSVG(svg) {
+  return svg.replace(/<text([^>]*)>([^<]*)<\/text>/g, (m, attrs, content) => {
+    if (!content.includes("\n")) return m;
+    const xm = attrs.match(/\bx="([^"]+)"/);
+    const x = xm ? xm[1] : "0";
+    const lines = content.split("\n");
+    let out = `<text${attrs}>` + lines[0];
+    for (let i = 1; i < lines.length; i++) out += `<tspan x="${x}" dy="1.2em">${lines[i]}</tspan>`;
+    return out + `</text>`;
+  });
+}
 function buildLayer(L) {
   const r = PRESETS[L.type].build(L);
-  L._w = r.w; L._h = r.h; L._svg = r.svg; L._img = null;
+  L._w = r.w; L._h = r.h; L._svg = multilineSVG(r.svg); L._img = null;
 }
 function getSel() { return layers.find(l => l.id === selId) || null; }
 
 /* ================= 描画 ================= */
 const stage = document.getElementById("stage");
-function render() {
+function render() { renderStage(); renderLayerList(); renderInspector(); }
+function renderStage() {
   stage.innerHTML = "";
   for (const L of layers) {
     if (!L.visible) continue;
@@ -641,8 +783,6 @@ function render() {
     div.addEventListener("pointerdown", onLayerDown);
     stage.appendChild(div);
   }
-  renderLayerList();
-  renderInspector();
 }
 function applyAnim(div, L, instant) {
   if (L.anim === "none") { div.style.animation = "none"; return; }
@@ -673,11 +813,9 @@ function renderLayerList() {
       <button class="mini" data-act="del">削除</button>`;
     row.querySelector(".nm").onclick = () => { selId = L.id; render(); };
     row.querySelectorAll("[data-act]").forEach(el => {
-      el.addEventListener("change" , () => {}); // noop
       el.addEventListener("click", () => {
         const a = el.dataset.act;
-        if (a === "vis") { L.visible = el.checked; render(); }
-        else if (a === "up" && i > 0) { [layers[i - 1], layers[i]] = [layers[i], layers[i - 1]]; render(); }
+        if (a === "up" && i > 0) { [layers[i - 1], layers[i]] = [layers[i], layers[i - 1]]; render(); }
         else if (a === "down" && i < layers.length - 1) { [layers[i + 1], layers[i]] = [layers[i], layers[i + 1]]; render(); }
         else if (a === "dup") { const c = JSON.parse(JSON.stringify(L)); c.id = seq++; layers.push(c); selId = c.id; render(); }
         else if (a === "del") { layers = layers.filter(x => x.id !== L.id); if (selId === L.id) selId = layers.length ? layers[layers.length - 1].id : null; render(); }
@@ -688,6 +826,11 @@ function renderLayerList() {
   });
   if (!layers.length) box.innerHTML = '<div class="hint">まだレイヤーがありません。プリセットから追加してください。</div>';
 }
+let updTimer = null;
+function fieldUpdate(L) {
+  clearTimeout(updTimer);
+  updTimer = setTimeout(() => { buildLayer(L); renderStage(); renderLayerList(); }, 150);
+}
 function renderInspector() {
   const box = document.getElementById("inspector");
   const L = getSel();
@@ -695,7 +838,15 @@ function renderInspector() {
   const P = PRESETS[L.type];
   let h = "";
   for (const [key, label] of P.fields) {
-    h += `<div class="fieldRow"><label>${label}</label><input type="text" data-k="${key}" value="${esc(L[key] || "")}"></div>`;
+    h += `<div class="fieldRow" style="align-items:flex-start"><label style="padding-top:5px">${label}</label><textarea rows="2" data-k="${key}">${esc(L[key] || "")}</textarea></div>`;
+  }
+  if (P.credits) {
+    h += `<div style="margin:6px 0 4px;color:var(--sub);font-size:11px">クレジット（役職＋名前）</div>`;
+    (L.credits || []).forEach((c, i) => {
+      h += `<div class="fieldRow" style="margin-bottom:4px"><input type="text" data-cr="role" data-i="${i}" value="${esc(c.role)}" list="roleList" placeholder="役職" style="flex:0.9;min-width:64px"><input type="text" data-cr="name" data-i="${i}" value="${esc(c.name)}" placeholder="名前" style="flex:1.2"><button class="mini" data-crdel="${i}">✕</button></div>`;
+    });
+    h += `<datalist id="roleList">${ROLES.map(r => `<option value="${r}">`).join("")}</datalist>`;
+    h += `<button class="mini" id="credAdd">＋ 行を追加</button>`;
   }
   h += `<div class="fieldRow"><label>フォント</label><select data-k="font">${Object.keys(FONTS).map(f => `<option value="${f}" ${L.font === f ? "selected" : ""}>${FONT_LABEL[f]}</option>`).join("")}</select>
         <label style="width:auto">サイズ</label><input type="number" data-k="fs" value="${L.fs}" style="width:64px"></div>`;
@@ -710,17 +861,30 @@ function renderInspector() {
   h += `<div class="fieldRow"><label>アニメーション</label><select data-k="anim">${ANIMS.map(a => `<option value="${a[0]}" ${L.anim === a[0] ? "selected" : ""}>${a[1]}</option>`).join("")}</select>
         <label style="width:auto">遅延(s)</label><input type="number" data-k="delay" value="${L.delay}" step="0.1" style="width:60px"></div>`;
   box.innerHTML = h;
+  const applyK = (k, el) => {
+    if (k === "fs" || k === "delay") L[k] = parseFloat(el.value) || 0;
+    else if (k === "bgOp") L[k] = Math.min(1, Math.max(0, parseFloat(el.value) || 0));
+    else L[k] = el.value;
+    fieldUpdate(L);
+  };
   box.querySelectorAll("[data-k]").forEach(el => {
     const k = el.dataset.k;
-    const ev = (el.tagName === "SELECT" || el.type === "color") ? "change" : "input";
-    el.addEventListener(ev, () => {
-      if (k === "fs" || k === "delay") L[k] = parseFloat(el.value) || 0;
-      else if (k === "bgOp") L[k] = Math.min(1, Math.max(0, parseFloat(el.value) || 0));
-      else L[k] = el.value;
-      buildLayer(L);
-      render();
-    });
+    if (el.tagName === "SELECT") el.addEventListener("change", () => applyK(k, el));
+    else if (el.type === "number" || el.type === "color") el.addEventListener("input", () => applyK(k, el));
+    else {
+      el.addEventListener("input", e => { L[k] = el.value; if (!e.isComposing) fieldUpdate(L); });
+      el.addEventListener("compositionend", () => fieldUpdate(L));
+    }
   });
+  box.querySelectorAll("[data-cr]").forEach(el => {
+    const k = el.dataset.cr, i = +el.dataset.i;
+    const apply = () => { L.credits[i][k] = el.value; fieldUpdate(L); };
+    el.addEventListener("input", e => { L.credits[i][k] = el.value; if (!e.isComposing) fieldUpdate(L); });
+    el.addEventListener("compositionend", apply);
+  });
+  const addBtn = box.querySelector("#credAdd");
+  if (addBtn) addBtn.onclick = () => { L.credits = L.credits || []; L.credits.push({ role: "", name: "" }); buildLayer(L); render(); };
+  box.querySelectorAll("[data-crdel]").forEach(b => b.onclick = () => { L.credits.splice(+b.dataset.crdel, 1); buildLayer(L); render(); });
   document.getElementById("posX").value = Math.round(L.x);
   document.getElementById("posY").value = Math.round(L.y);
 }
@@ -794,7 +958,7 @@ function download(blob, name) {
 
 /* ================= UI初期化 ================= */
 const CATS = [
-  ["🎵 音楽", ["musicA", "musicB", "musicC", "musicD", "musicE", "musicF", "musicG", "musicH", "musicI", "musicJ"]],
+  ["🎵 音楽", ["musicA", "musicB", "musicK", "musicS", "musicCredit", "musicC", "musicD", "musicE", "musicF", "musicG", "musicH", "musicI", "musicJ"]],
   ["👤 人物", ["name", "name2"]],
   ["🏷 汎用", ["place", "caption", "news", "flash", "sns", "title", "variety", "game", "hand", "quote", "chapter", "watermark"]]
 ];
@@ -830,8 +994,8 @@ document.querySelectorAll("[data-align]").forEach(b => b.onclick = () => {
   if (a === "top") L.y = 0; if (a === "cy") L.y = Math.round((SH - L._h) / 2); if (a === "bottom") L.y = SH - L._h;
   render();
 });
-document.getElementById("posX").addEventListener("input", e => { const L = getSel(); if (L) { L.x = +e.value; render(); } });
-document.getElementById("posY").addEventListener("input", e => { const L = getSel(); if (L) { L.y = +e.value; render(); } });
+document.getElementById("posX").addEventListener("input", e => { const L = getSel(); if (L) { L.x = +e.value; renderStage(); } });
+document.getElementById("posY").addEventListener("input", e => { const L = getSel(); if (L) { L.y = +e.value; renderStage(); } });
 
 /* ================= 動画出力（canvas + MediaRecorder） ================= */
 const ANIM_DUR = { fade:.7, slideL:.6, slideR:.6, slideUp:.6, slideDown:.6, zoom:.5, wipe:.8, type:1.2 };
@@ -1042,7 +1206,7 @@ function applyEqual(){
   const names = [...document.querySelectorAll("#eqGuests .eqName")].map(el => el.value);
   const roles = [...document.querySelectorAll("#eqGuests .eqRole")].map(el => el.value);
   layers = layers.filter(L => !L._eq);
-  const base = PRESETS.name.def;
+  const base = JSON.parse(JSON.stringify(PRESETS.name.def));
   const slotW = (SW - 2 * margin - (n - 1) * gap) / n;
   const slotH = (SH - 2 * margin - (n - 1) * gap) / n;
   for(let i = 0; i < n; i++){
